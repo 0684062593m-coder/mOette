@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz Culture Générale</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:#0D0D0D; --card:#161616; --border:#2A2A2A;
+    --pink:#FF2D78; --cyan:#00F5D4; --yellow:#FFE033;
+    --white:#F5F5F5; --dim:#666; --correct:#00C853; --wrong:#FF3D3D;
+  }
+  html,body { height:100%; background:var(--bg); color:var(--white); font-family:'Space Grotesk',sans-serif; overflow:hidden; }
+
+  .screen { display:none; position:absolute; inset:0; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  .screen.active { display:flex; }
+
+  /* RULES */
+  #rules { gap:12px; }
+  #rules h2 { font-size:22px; font-weight:800; color:var(--cyan); }
+  .rules-box { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:20px; max-width:400px; width:100%; text-align:left; }
+  .rule-item { display:flex; align-items:flex-start; gap:12px; margin-bottom:14px; font-size:14px; line-height:1.4; color:var(--white); }
+  .rule-item:last-child { margin-bottom:0; }
+  .rule-icon { font-size:22px; flex-shrink:0; }
+  .rule-title { font-weight:700; display:block; margin-bottom:2px; }
+  .rule-desc { color:var(--dim); font-size:13px; }
+
+  /* INTRO */
+  #intro .logo { font-size:clamp(48px,14vw,80px); font-weight:800; line-height:1; letter-spacing:-2px; }
+  #intro .logo span { color:var(--pink); }
+  #intro .logo .q { color:var(--cyan); }
+  #intro .tagline { margin-top:10px; font-size:14px; letter-spacing:3px; text-transform:uppercase; color:var(--dim); }
+  #intro .categories { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:20px; margin-bottom:16px; }
+  .voice-toggle { display:inline-flex; align-items:center; gap:8px; background:var(--card); border:1.5px solid var(--border); border-radius:100px; padding:8px 18px; cursor:pointer; font-family:inherit; font-size:13px; color:var(--dim); transition:border-color .2s,color .2s; margin-bottom:18px; }
+  .voice-toggle.on { border-color:var(--cyan); color:var(--cyan); }
+  .voice-dot { width:8px; height:8px; border-radius:50%; background:var(--dim); flex-shrink:0; transition:background .2s; }
+  .voice-toggle.on .voice-dot { background:var(--cyan); animation:pdot 1.2s infinite; }
+  @keyframes pdot { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .cat-pill { background:var(--card); border:1px solid var(--border); border-radius:100px; padding:6px 14px; font-size:12px; color:var(--dim); letter-spacing:1px; }
+
+  /* BUTTON */
+  .btn-main { background:var(--pink); color:#fff; border:none; border-radius:16px; padding:18px 40px; font-family:inherit; font-size:18px; font-weight:800; cursor:pointer; letter-spacing:1px; transition:transform .1s,box-shadow .1s; box-shadow:0 0 30px #FF2D7844; }
+  .btn-main:active { transform:scale(.96); }
+  .btn-main.secondary { background:var(--card); border:1px solid var(--border); color:var(--white); box-shadow:none; margin-top:12px; }
+  .btn-main.cyan { background:var(--cyan); color:#000; box-shadow:0 0 30px #00F5D444; }
+
+  /* QUIZ */
+  #quiz { justify-content:flex-start; padding-top:16px; gap:0; overflow-y:auto; padding-bottom:8px; }
+  .progress-bar-wrap { width:100%; max-width:480px; height:4px; background:var(--border); border-radius:4px; overflow:hidden; flex-shrink:0; }
+  .progress-bar-fill { height:100%; background:linear-gradient(90deg,var(--pink),var(--cyan)); border-radius:4px; transition:width .4s ease; }
+  .quiz-header { width:100%; max-width:480px; display:flex; justify-content:space-between; align-items:center; margin-top:10px; flex-shrink:0; }
+  .q-counter { font-size:13px; color:var(--dim); letter-spacing:1px; }
+  .score-live { font-size:15px; font-weight:700; color:var(--cyan); }
+  .category-badge { margin-top:8px; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--pink); flex-shrink:0; }
+
+  .question-card { width:100%; max-width:480px; background:var(--card); border:1px solid var(--border); border-radius:20px; padding:20px 18px 16px; margin-top:10px; flex-shrink:0; }
+  .question-text { font-size:clamp(16px,4.5vw,21px); font-weight:700; line-height:1.35; }
+
+  /* Voix off bubble */
+  .voiceover-bubble { width:100%; max-width:480px; display:flex; align-items:center; gap:10px; margin-top:8px; flex-shrink:0; min-height:32px; }
+  .leo-mini { font-size:22px; flex-shrink:0; }
+  .vo-text { font-size:13px; color:var(--cyan); font-style:italic; opacity:0; transition:opacity .3s; flex:1; text-align:left; line-height:1.3; }
+  .vo-text.show { opacity:1; }
+
+  /* Timer */
+  .timer-wrap { display:flex; justify-content:center; margin-top:10px; flex-shrink:0; }
+  .timer-svg { transform:rotate(-90deg); }
+  .timer-track { fill:none; stroke:var(--border); stroke-width:4; }
+  .timer-arc { fill:none; stroke:var(--yellow); stroke-width:4; stroke-linecap:round; stroke-dasharray:113; stroke-dashoffset:0; transition:stroke-dashoffset .9s linear,stroke .3s; }
+  .timer-num { position:absolute; font-size:16px; font-weight:800; color:var(--yellow); }
+  .timer-center { position:relative; display:flex; align-items:center; justify-content:center; width:44px; height:44px; }
+
+  /* Answers */
+  .answers { width:100%; max-width:480px; display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; flex-shrink:0; }
+  .ans-btn { background:var(--card); border:1.5px solid var(--border); border-radius:14px; padding:12px 10px; color:var(--white); font-family:inherit; font-size:clamp(12px,3.5vw,14px); font-weight:600; cursor:pointer; text-align:left; line-height:1.3; transition:border-color .15s,background .15s,transform .1s; min-height:58px; display:flex; align-items:center; gap:8px; }
+  .ans-btn .letter { width:22px; height:22px; border-radius:6px; background:var(--border); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex-shrink:0; color:var(--dim); }
+  .ans-btn:not(:disabled):hover { border-color:var(--pink); background:#FF2D7811; transform:scale(1.02); }
+  .ans-btn:disabled { cursor:default; }
+  .ans-btn.correct { border-color:var(--correct); background:#00C85322; }
+  .ans-btn.correct .letter { background:var(--correct); color:#000; }
+  .ans-btn.wrong { border-color:var(--wrong); background:#FF3D3D22; opacity:.7; }
+  .ans-btn.wrong .letter { background:var(--wrong); color:#fff; }
+
+  /* Feedback */
+  .feedback { width:100%; max-width:480px; margin-top:8px; min-height:32px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .feedback-text { font-size:14px; font-weight:700; padding:6px 18px; border-radius:100px; opacity:0; transition:opacity .2s; }
+  .feedback-text.show { opacity:1; }
+  .feedback-text.ok { background:#00C85322; color:var(--correct); }
+  .feedback-text.ko { background:#FF3D3D22; color:var(--wrong); }
+
+  /* POWER-UPS BAR */
+  .powerups-bar { width:100%; max-width:480px; display:flex; gap:8px; justify-content:center; margin-top:6px; flex-shrink:0; }
+  .pu-btn { background:var(--card); border:1.5px solid var(--border); border-radius:12px; padding:6px 12px; font-size:20px; cursor:pointer; position:relative; transition:transform .1s,border-color .2s; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .pu-btn:hover:not(:disabled) { border-color:var(--yellow); transform:scale(1.05); }
+  .pu-btn:disabled { opacity:.35; cursor:default; }
+  .pu-label { font-size:9px; letter-spacing:1px; text-transform:uppercase; color:var(--dim); font-weight:700; }
+  .pu-btn.leo-btn { border-color:#FF8C00; }
+  .pu-btn.jet-btn { border-color:var(--cyan); }
+
+  /* LEO OVERLAY */
+  #leoOverlay { display:none; position:fixed; inset:0; z-index:200; align-items:center; justify-content:center; background:#000000cc; }
+  #leoOverlay.open { display:flex; }
+  .leo-card { background:var(--card); border:2px solid #FF8C00; border-radius:24px; padding:28px 24px; max-width:320px; width:90%; text-align:center; animation:popIn .3s ease; }
+  @keyframes popIn { from{transform:scale(.7);opacity:0} to{transform:scale(1);opacity:1} }
+  .leo-big { font-size:72px; line-height:1; margin-bottom:8px; animation:shake .5s ease; }
+  @keyframes shake { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-10deg)} 75%{transform:rotate(10deg)} }
+  .leo-card h2 { font-size:20px; font-weight:800; color:#FF8C00; }
+  .leo-card p { font-size:13px; color:var(--dim); margin:8px 0 16px; line-height:1.5; }
+  .leo-card .score-was { font-size:40px; font-weight:800; color:var(--wrong); margin:8px 0; }
+
+  /* JET OVERLAY */
+  #jetOverlay { display:none; position:fixed; inset:0; z-index:200; align-items:center; justify-content:center; background:#000000cc; overflow:hidden; }
+  #jetOverlay.open { display:flex; }
+  .jet-card { background:var(--card); border:2px solid var(--cyan); border-radius:24px; padding:28px 24px; max-width:320px; width:90%; text-align:center; animation:popIn .3s ease; }
+  .jet-big { font-size:64px; line-height:1; margin-bottom:8px; }
+  .jet-card h2 { font-size:20px; font-weight:800; color:var(--cyan); }
+  .jet-card p { font-size:13px; color:var(--dim); margin:8px 0 16px; line-height:1.5; }
+  .jet-card .bonus-pts { font-size:48px; font-weight:800; color:var(--cyan); }
+  .confetti-piece { position:absolute; width:8px; height:8px; border-radius:2px; animation:fall linear forwards; }
+  @keyframes fall { 0%{transform:translateY(-20px) rotate(0);opacity:1} 100%{transform:translateY(110vh) rotate(720deg);opacity:0} }
+
+  /* RESULTS */
+  #results { overflow-y:auto; padding:20px; gap:12px; }
+  #results .big-score { font-size:clamp(64px,18vw,100px); font-weight:800; line-height:1; letter-spacing:-4px; }
+  #results .big-score .slash { color:var(--border); font-weight:400; }
+  #results .big-score .total { color:var(--dim); font-size:.5em; }
+  #results .verdict { font-size:clamp(18px,5vw,26px); font-weight:700; }
+  #results .verdict.s { color:var(--cyan); }
+  #results .verdict.a { color:var(--yellow); }
+  #results .verdict.b { color:var(--pink); }
+  #results .verdict.c { color:var(--dim); }
+  #results .share-hint { font-size:13px; color:var(--dim); letter-spacing:1px; }
+  .result-bars { width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; text-align:left; }
+  .rbar-label { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--dim); margin-bottom:4px; }
+  .rbar-track { height:6px; background:var(--border); border-radius:6px; overflow:hidden; }
+  .rbar-fill { height:100%; border-radius:6px; background:linear-gradient(90deg,var(--pink),var(--cyan)); width:0; transition:width 1s ease .3s; }
+  .results-btns { display:flex; flex-direction:column; align-items:center; gap:10px; width:100%; max-width:320px; }
+  .results-btns .btn-main { width:100%; }
+
+  /* SHARE */
+  #shareCard { display:none; position:fixed; inset:0; background:#000c; z-index:100; align-items:center; justify-content:center; padding:20px; }
+  #shareCard.open { display:flex; }
+  .share-inner { background:var(--card); border:1px solid var(--border); border-radius:24px; padding:32px 24px; max-width:340px; width:100%; text-align:center; }
+  .share-inner h2 { font-size:22px; margin-bottom:8px; }
+  .share-inner p { color:var(--dim); font-size:13px; margin-bottom:20px; line-height:1.5; }
+  .share-score-big { font-size:60px; font-weight:800; color:var(--pink); line-height:1; margin-bottom:4px; }
+  .share-close { margin-top:16px; background:none; border:none; color:var(--dim); font-family:inherit; font-size:14px; cursor:pointer; text-decoration:underline; }
+</style>
+</head>
+<body>
+
+<!-- ══ INTRO ══ -->
+<div id="intro" class="screen active">
+  <div class="logo"><span>QUIZ</span><span class="q">?</span></div>
+  <div class="tagline">Culture Générale · TikTok Edition</div>
+  <div class="categories">
+    <span class="cat-pill">🌍 Géo</span><span class="cat-pill">🔬 Science</span>
+    <span class="cat-pill">🎬 Cinéma</span><span class="cat-pill">📚 Histoire</span>
+    <span class="cat-pill">🎵 Musique</span><span class="cat-pill">⚽ Sport</span>
+  </div>
+  <button class="voice-toggle" id="voiceToggle" onclick="toggleVoice()">
+    <span class="voice-dot"></span>
+    <span id="voiceLabel">🔇 Activer la voix de Léo</span>
+  </button>
+  <button class="btn-main" onclick="showRules()">JOUER →</button>
+</div>
+
+<!-- ══ RULES ══ -->
+<div id="rules" class="screen">
+  <h2>📋 Les Règles</h2>
+  <div class="rules-box">
+    <div class="rule-item">
+      <span class="rule-icon">❓</span>
+      <div><span class="rule-title">10 questions</span><span class="rule-desc">Culture générale toutes catégories, mélangées aléatoirement.</span></div>
+    </div>
+    <div class="rule-item">
+      <span class="rule-icon">⏱️</span>
+      <div><span class="rule-title">12 secondes par question</span><span class="rule-desc">Le temps restant est visible. Zéro seconde = question ratée !</span></div>
+    </div>
+    <div class="rule-item">
+      <span class="rule-icon">⭐</span>
+      <div><span class="rule-title">1 point par bonne réponse</span><span class="rule-desc">Chaque bonne réponse vaut 1 point. Max = 10 pts (+ bonus jet).</span></div>
+    </div>
+    <div class="rule-item">
+      <span class="rule-icon">✈️</span>
+      <div><span class="rule-title">Le Jet = +10 points BONUS</span><span class="rule-desc">Un power-up unique à utiliser une fois. Active-le à tout moment pour gagner 10 points instantanément !</span></div>
+    </div>
+    <div class="rule-item">
+      <span class="rule-icon">🐱</span>
+      <div><span class="rule-title">Léo le chaton = RESET</span><span class="rule-desc">Attention ! Léo remet ton score à zéro. Il peut apparaître si tu oses l'invoquer...</span></div>
+    </div>
+    <div class="rule-item">
+      <span class="rule-icon">🔊</span>
+      <div><span class="rule-title">Voix off de Léo</span><span class="rule-desc">Léo commente chaque question pour t'aider (ou te taquiner) !</span></div>
+    </div>
+  </div>
+  <button class="btn-main" style="margin-top:16px" onclick="startQuiz()">C'EST PARTI ! 🚀</button>
+  <button class="btn-main secondary" onclick="show('intro')">Retour</button>
+</div>
+
+<!-- ══ QUIZ ══ -->
+<div id="quiz" class="screen">
+  <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+  <div class="quiz-header">
+    <span class="q-counter" id="qCounter">Question 1 / 10</span>
+    <span class="score-live" id="scoreLive">⭐ 0</span>
+  </div>
+  <div class="category-badge" id="catBadge"></div>
+  <div class="question-card">
+    <div class="question-text" id="questionText"></div>
+  </div>
+
+  <!-- Voix off Léo -->
+  <div class="voiceover-bubble">
+    <span class="leo-mini">🐱</span>
+    <span class="vo-text" id="voText"></span>
+  </div>
+
+  <div class="timer-wrap">
+    <div class="timer-center">
+      <svg class="timer-svg" width="44" height="44" viewBox="0 0 44 44">
+        <circle class="timer-track" cx="22" cy="22" r="18"/>
+        <circle class="timer-arc" id="timerArc" cx="22" cy="22" r="18"/>
+      </svg>
+      <span class="timer-num" id="timerNum">12</span>
+    </div>
+  </div>
+
+  <div class="answers" id="answersGrid"></div>
+
+  <div class="feedback"><div class="feedback-text" id="feedbackText"></div></div>
+
+  <!-- Power-ups -->
+  <div class="powerups-bar">
+    <button class="pu-btn leo-btn" id="leoPU" onclick="triggerLeo()" title="Léo remet le score à 0 !">
+      🐱<span class="pu-label">Léo</span>
+    </button>
+    <button class="pu-btn jet-btn" id="jetPU" onclick="triggerJet()" title="+10 points !">
+      ✈️<span class="pu-label">+10 pts</span>
+    </button>
+  </div>
+</div>
+
+<!-- ══ LEO OVERLAY ══ -->
+<div id="leoOverlay">
+  <div class="leo-card">
+    <div class="leo-big">🐱</div>
+    <h2>MIAOU ! Je suis Léo !</h2>
+    <p>J'ai tout mangé... ton score est parti avec les croquettes 😈</p>
+    <div class="score-was" id="leoScoreWas">0</div>
+    <p style="font-size:12px;color:var(--wrong)">→ Score remis à zéro !</p>
+    <button class="btn-main" style="margin-top:16px;font-size:15px;padding:14px 28px" onclick="closeLeo()">😭 Continuer quand même</button>
+  </div>
+</div>
+
+<!-- ══ JET OVERLAY ══ -->
+<div id="jetOverlay">
+  <div class="jet-card">
+    <div class="jet-big">✈️</div>
+    <h2>JET PRIVÉ !</h2>
+    <p>Tu voyages en classe affaires... +10 points offerts par le pilote !</p>
+    <div class="bonus-pts">+10</div>
+    <button class="btn-main cyan" style="margin-top:16px;font-size:15px;padding:14px 28px" onclick="closeJet()">💸 Merci patron !</button>
+  </div>
+</div>
+
+<!-- ══ RESULTS ══ -->
+<div id="results" class="screen">
+  <div class="big-score">
+    <span id="finalScore">0</span><span class="slash">/</span><span class="total" id="finalTotal">10</span>
+  </div>
+  <div class="verdict" id="verdict"></div>
+  <div class="share-hint">📱 partage ton score sur TikTok !</div>
+  <div class="result-bars" id="resultBars"></div>
+  <div class="results-btns">
+    <button class="btn-main" onclick="openShare()">PARTAGER MON SCORE</button>
+    <button class="btn-main secondary" onclick="startQuiz()">REJOUER</button>
+  </div>
+</div>
+
+<!-- ══ SHARE ══ -->
+<div id="shareCard">
+  <div class="share-inner">
+    <h2>Mon score 🏆</h2>
+    <div class="share-score-big" id="shareBig"></div>
+    <p id="shareText"></p>
+    <button class="btn-main" onclick="copyScore()" id="copyBtn">📋 Copier le texte</button>
+    <button class="share-close" onclick="closeShare()">Fermer</button>
+  </div>
+</div>
+
+<script>
+// ─── DATA ───
+const QUESTIONS = [
+  { q:"Quelle est la capitale de l'Australie ?", a:["Sydney","Melbourne","Canberra","Brisbane"], c:2, cat:"🌍 Géographie" },
+  { q:"Combien d'os compte le corps humain adulte ?", a:["196","206","216","226"], c:1, cat:"🔬 Science" },
+  { q:"Qui a peint la Joconde ?", a:["Michel-Ange","Raphaël","Leonardo da Vinci","Botticelli"], c:2, cat:"🎨 Art" },
+  { q:"En quelle année a eu lieu la Révolution Française ?", a:["1769","1779","1789","1799"], c:2, cat:"📚 Histoire" },
+  { q:"Quel est le pays le plus grand du monde (superficie) ?", a:["Canada","Chine","USA","Russie"], c:3, cat:"🌍 Géographie" },
+  { q:"Quelle planète est surnommée la « planète rouge » ?", a:["Vénus","Jupiter","Mars","Saturne"], c:2, cat:"🔬 Science" },
+  { q:"Combien de joueurs dans une équipe de foot sur le terrain ?", a:["9","10","11","12"], c:2, cat:"⚽ Sport" },
+  { q:"Qui a écrit « Les Misérables » ?", a:["Honoré de Balzac","Victor Hugo","Émile Zola","Gustave Flaubert"], c:1, cat:"📚 Littérature" },
+  { q:"Dans quel film trouve-t-on Forrest Gump ?", a:["Rain Man","Cast Away","Forrest Gump","Philadelphia"], c:2, cat:"🎬 Cinéma" },
+  { q:"Quelle est la monnaie officielle du Japon ?", a:["Won","Yuan","Yen","Baht"], c:2, cat:"🌍 Géographie" },
+  { q:"Qui a composé la Symphonie nº 9 ?", a:["Mozart","Bach","Beethoven","Schubert"], c:2, cat:"🎵 Musique" },
+  { q:"Quel élément chimique a pour symbole « O » ?", a:["Or","Osmium","Oxygène","Ozone"], c:2, cat:"🔬 Science" },
+  { q:"Dans quel sport marque-t-on des touchdowns ?", a:["Rugby","Foot américain","Baseball","Hockey"], c:1, cat:"⚽ Sport" },
+  { q:"Quelle mer sépare l'Europe de l'Afrique du Nord ?", a:["Mer Noire","Mer Rouge","Mer Méditerranée","Mer Caspienne"], c:2, cat:"🌍 Géographie" },
+  { q:"Combien de cordes a une guitare classique ?", a:["4","5","6","7"], c:2, cat:"🎵 Musique" },
+  { q:"Quel acteur joue Iron Man / Tony Stark ?", a:["Chris Evans","Robert Downey Jr.","Chris Hemsworth","Mark Ruffalo"], c:1, cat:"🎬 Cinéma" },
+  { q:"Quelle est la langue la plus parlée au monde ?", a:["Anglais","Hindi","Espagnol","Mandarin"], c:3, cat:"🌍 Géographie" },
+  { q:"Quel gaz est principalement responsable de l'effet de serre ?", a:["Oxygène","Azote","CO₂","Méthane"], c:2, cat:"🔬 Science" },
+  { q:"Qui a dirigé l'Allemagne nazie de 1933 à 1945 ?", a:["Mussolini","Staline","Hitler","Franco"], c:2, cat:"📚 Histoire" },
+  { q:"En quelle année a été construite la Tour Eiffel ?", a:["1879","1885","1889","1901"], c:2, cat:"📚 Histoire" },
+];
+
+// Voix off Léo par catégorie
+const LEO_VOICE = {
+  "🌍 Géographie": ["Miaou... j'ai voyagé partout mais j'adore mon panier 🛏️","C'est géo, j'espère que t'as pas raté tes cours !","Le monde est grand, mais ma sieste est plus grande 😴"],
+  "🔬 Science":    ["Einstein était moins beau que moi 😺","Les chats sont scientifiquement parfaits 🔬","Tu peux le faire, même si la science c'est dur !"],
+  "🎨 Art":        ["Moi j'aurais peint ça en 5 secondes avec ma patte 🐾","L'art c'est bien... mais mon pelage c'est mieux","Concentre-toi, c'est de la culture ça !"],
+  "📚 Histoire":   ["L'histoire c'est long... comme mes siestes 😹","J'aurais changé l'histoire si j'avais été là 🐾","Méfie-toi des dates piège !"],
+  "📚 Littérature":["J'aurais mâché ce livre si j'en avais eu l'occasion 📖","Les grands auteurs... ils auraient aimé les chats, j'en suis sûr","Réfléchis bien avant de répondre !"],
+  "🎵 Musique":    ["Miaou miaou miaou 🎵 (c'est mon tube du moment)","La musique adoucit les mœurs... et les chats 😸","Je chante mieux que toi au réveil !"],
+  "🎬 Cinéma":     ["J'aurais eu l'Oscar si on me l'avait proposé 🏆","Le cinéma c'est bien mais les croquettes c'est mieux","Mon film préféré ? Nemo, pour les poissons évidemment 🐟"],
+  "⚽ Sport":      ["Moi je cours après les pelotes de laine, ça compte ?","Le sport c'est transpirer... je préfère ronronner 😺","Allez, montre que t'es un champion !"],
+};
+const LEO_VOICE_DEFAULT = ["Réfléchis bien ! 😸","Je ronronne pour toi... 🐱","Tu peux le faire, j'y crois !","Miaou ! Focus !"];
+
+const LETTERS = ['A','B','C','D'];
+const TOTAL_QUESTIONS = 10;
+const TIME_LIMIT = 12;
+
+let currentQ = 0, score = 0, shuffled = [], timer = null, timeLeft = 0;
+let catScores = {}, leoUsed = false, jetUsed = false;
+let voTimer = null;
+
+// ─── SPEECH ───
+let frVoice = null;
+let voiceReady = false;
+
+function loadVoices() {
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return;
+  // Priorité : voix française féminine, puis française, puis n'importe laquelle
+  frVoice =
+    voices.find(v => v.lang.startsWith('fr') && v.name.toLowerCase().includes('female')) ||
+    voices.find(v => v.lang.startsWith('fr') && /amelie|thomas|marie|julie|audrey/i.test(v.name)) ||
+    voices.find(v => v.lang.startsWith('fr')) ||
+    voices.find(v => v.lang.startsWith('en')) ||
+    voices[0];
+  voiceReady = true;
+}
+
+// Certains navigateurs chargent les voix de façon asynchrone
+if (window.speechSynthesis) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+let voiceEnabled = false;
+
+function toggleVoice() {
+  voiceEnabled = !voiceEnabled;
+  const btn = document.getElementById('voiceToggle');
+  const lbl = document.getElementById('voiceLabel');
+  if (voiceEnabled) {
+    btn.classList.add('on');
+    lbl.textContent = '🔊 Voix de Léo activée';
+    // Débloquer l'audio sur mobile avec un son silencieux
+    loadVoices();
+    const utt = new SpeechSynthesisUtterance('Bonjour ! Je suis Léo, ton animateur. Bonne chance !');
+    if (frVoice) utt.voice = frVoice;
+    utt.lang = 'fr-FR';
+    utt.rate = 1.05;
+    utt.pitch = 1.25;
+    utt.volume = 1;
+    window.speechSynthesis.speak(utt);
+  } else {
+    btn.classList.remove('on');
+    lbl.textContent = '🔇 Activer la voix de Léo';
+    window.speechSynthesis.cancel();
+  }
+}
+
+function speak(text) {
+  if (!voiceEnabled || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  setTimeout(() => {
+    const utt = new SpeechSynthesisUtterance(text);
+    if (frVoice) utt.voice = frVoice;
+    utt.lang = 'fr-FR';
+    utt.rate = 1.05;
+    utt.pitch = 1.25;
+    utt.volume = 1;
+    window.speechSynthesis.speak(utt);
+  }, 80);
+}
+
+// ─── UTILS ───
+function shuffle(arr) { return [...arr].sort(() => Math.random() - .5); }
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function showRules() { show('rules'); }
+
+// ─── START ───
+function startQuiz() {
+  shuffled = shuffle(QUESTIONS).slice(0, TOTAL_QUESTIONS);
+  currentQ = 0; score = 0; catScores = {}; leoUsed = false; jetUsed = false;
+  document.getElementById('leoPU').disabled = false;
+  document.getElementById('jetPU').disabled = false;
+  show('quiz');
+  renderQuestion();
+}
+
+// ─── RENDER ───
+function renderQuestion() {
+  const data = shuffled[currentQ];
+  const pct = (currentQ / TOTAL_QUESTIONS) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('qCounter').textContent = `Question ${currentQ+1} / ${TOTAL_QUESTIONS}`;
+  document.getElementById('scoreLive').textContent = `⭐ ${score}`;
+  document.getElementById('catBadge').textContent = data.cat;
+  document.getElementById('questionText').textContent = data.q;
+
+  const grid = document.getElementById('answersGrid');
+  grid.innerHTML = '';
+  data.a.forEach((ans, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'ans-btn';
+    btn.innerHTML = `<span class="letter">${LETTERS[i]}</span>${ans}`;
+    btn.onclick = () => pick(i, btn);
+    grid.appendChild(btn);
+  });
+
+  hideFeedback();
+  showVoiceOver(data.cat);
+  startTimer();
+}
+
+// ─── VOIX OFF ───
+function showVoiceOver(cat) {
+  const pool = LEO_VOICE[cat] || LEO_VOICE_DEFAULT;
+  const line = pool[Math.floor(Math.random() * pool.length)];
+  const el = document.getElementById('voText');
+  el.classList.remove('show');
+  clearTimeout(voTimer);
+  voTimer = setTimeout(() => {
+    el.textContent = line;
+    el.classList.add('show');
+    speak(line);
+  }, 300);
+}
+
+// ─── TIMER ───
+function startTimer() {
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  const arc = document.getElementById('timerArc');
+  const num = document.getElementById('timerNum');
+  arc.style.strokeDashoffset = 0;
+  arc.style.stroke = 'var(--yellow)';
+  num.textContent = timeLeft;
+  timer = setInterval(() => {
+    timeLeft--;
+    num.textContent = timeLeft;
+    arc.style.strokeDashoffset = 113 * (1 - timeLeft / TIME_LIMIT);
+    if (timeLeft <= 3) arc.style.stroke = 'var(--wrong)';
+    if (timeLeft <= 0) { clearInterval(timer); timeExpired(); }
+  }, 1000);
+}
+
+function timeExpired() {
+  const data = shuffled[currentQ];
+  disableAnswers();
+  highlightCorrect(data.c);
+  showFeedback(false, "⏱ Temps écoulé !");
+  trackCat(data.cat, false);
+  speak("Temps écoulé ! La réponse était " + data.a[data.c]);
+  setTimeout(nextQuestion, 2000);
+}
+
+// ─── PICK ───
+function pick(idx, btn) {
+  clearInterval(timer);
+  disableAnswers();
+  const data = shuffled[currentQ];
+  const isCorrect = idx === data.c;
+  if (isCorrect) {
+    btn.classList.add('correct');
+    btn.querySelector('.letter').textContent = '✓';
+    score++;
+    trackCat(data.cat, true);
+    const msgs = ['Parfait !','Exact !','Bravo !','Bien vu !'];
+    const msg = msgs[Math.floor(Math.random()*msgs.length)];
+    showFeedback(true, '🔥 ' + msg);
+    speak(msg + ' Bien joué !');
+  } else {
+    btn.classList.add('wrong');
+    btn.querySelector('.letter').textContent = '✗';
+    highlightCorrect(data.c);
+    trackCat(data.cat, false);
+    showFeedback(false, `❌ C'était : ${data.a[data.c]}`);
+    speak("Raté ! La bonne réponse était " + data.a[data.c]);
+  }
+  document.getElementById('scoreLive').textContent = `⭐ ${score}`;
+  setTimeout(nextQuestion, 2000);
+}
+
+function highlightCorrect(idx) {
+  const btns = document.querySelectorAll('.ans-btn');
+  btns[idx].classList.add('correct');
+  btns[idx].querySelector('.letter').textContent = '✓';
+}
+function disableAnswers() { document.querySelectorAll('.ans-btn').forEach(b => b.disabled = true); }
+function showFeedback(ok, msg) {
+  const el = document.getElementById('feedbackText');
+  el.textContent = msg;
+  el.className = 'feedback-text show ' + (ok ? 'ok' : 'ko');
+}
+function hideFeedback() { document.getElementById('feedbackText').className = 'feedback-text'; }
+function trackCat(cat, ok) {
+  if (!catScores[cat]) catScores[cat] = { correct:0, total:0 };
+  catScores[cat].total++;
+  if (ok) catScores[cat].correct++;
+}
+
+// ─── NEXT ───
+function nextQuestion() {
+  currentQ++;
+  if (currentQ >= TOTAL_QUESTIONS) showResults();
+  else renderQuestion();
+}
+
+// ─── 🐱 LEO POWER-UP ───
+function triggerLeo() {
+  if (leoUsed) return;
+  leoUsed = true;
+  document.getElementById('leoPU').disabled = true;
+  clearInterval(timer);
+  window.speechSynthesis && window.speechSynthesis.cancel();
+
+  document.getElementById('leoScoreWas').textContent = score + ' pt' + (score > 1 ? 's' : '');
+  document.getElementById('leoOverlay').classList.add('open');
+  speak("Miaou ! Je suis Léo et j'ai tout mangé... même ton score !");
+
+  score = 0;
+  document.getElementById('scoreLive').textContent = '⭐ 0';
+}
+function closeLeo() {
+  document.getElementById('leoOverlay').classList.remove('open');
+  startTimer();
+  speak("Score remis à zéro... Courage !");
+}
+
+// ─── ✈️ JET POWER-UP ───
+function triggerJet() {
+  if (jetUsed) return;
+  jetUsed = true;
+  document.getElementById('jetPU').disabled = true;
+  clearInterval(timer);
+  window.speechSynthesis && window.speechSynthesis.cancel();
+
+  score += 10;
+  document.getElementById('scoreLive').textContent = `⭐ ${score}`;
+  document.getElementById('jetOverlay').classList.add('open');
+  launchConfetti();
+  speak("Jet privé ! Plus dix points, t'es un patron !");
+}
+function closeJet() {
+  document.getElementById('jetOverlay').classList.remove('open');
+  // remove confetti
+  document.querySelectorAll('.confetti-piece').forEach(e => e.remove());
+  startTimer();
+}
+
+function launchConfetti() {
+  const colors = ['#FF2D78','#00F5D4','#FFE033','#fff','#FF8C00','#a855f7'];
+  const container = document.getElementById('jetOverlay');
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.cssText = `
+      left:${Math.random()*100}vw;
+      top:-10px;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      width:${6+Math.random()*8}px;
+      height:${6+Math.random()*8}px;
+      border-radius:${Math.random()>0.5?'50%':'2px'};
+      animation-duration:${1.5+Math.random()*2}s;
+      animation-delay:${Math.random()*0.5}s;
+    `;
+    container.appendChild(el);
+  }
+}
+
+// ─── RESULTS ───
+function showResults() {
+  window.speechSynthesis && window.speechSynthesis.cancel();
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('finalTotal').textContent = TOTAL_QUESTIONS;
+  const pct = score / TOTAL_QUESTIONS;
+  const verdict = document.getElementById('verdict');
+  let verdictMsg;
+  if (pct >= .9)      { verdictMsg = '🏆 Génie absolu !';     verdict.className = 'verdict s'; }
+  else if (pct >= .7) { verdictMsg = '🔥 Culture de feu !';   verdict.className = 'verdict a'; }
+  else if (pct >= .5) { verdictMsg = '👍 Pas mal du tout !';  verdict.className = 'verdict b'; }
+  else                { verdictMsg = '📚 À réviser...';        verdict.className = 'verdict c'; }
+  verdict.textContent = verdictMsg;
+
+  const barsEl = document.getElementById('resultBars');
+  barsEl.innerHTML = '';
+  Object.entries(catScores).forEach(([cat, s]) => {
+    const p = Math.round((s.correct / s.total) * 100);
+    barsEl.innerHTML += `<div>
+      <div class="rbar-label">${cat} — ${s.correct}/${s.total}</div>
+      <div class="rbar-track"><div class="rbar-fill" data-pct="${p}"></div></div>
+    </div>`;
+  });
+
+  show('results');
+  setTimeout(() => {
+    document.querySelectorAll('.rbar-fill').forEach(el => el.style.width = el.dataset.pct + '%');
+  }, 100);
+
+  speak(`Partie terminée ! Tu as eu ${score} sur ${TOTAL_QUESTIONS}. ${verdictMsg.replace(/[🏆🔥👍📚]/g,'')}`);
+}
+
+// ─── SHARE ───
+function getVerdictText() {
+  const pct = score / TOTAL_QUESTIONS;
+  if (pct >= .9) return '🏆 Génie absolu !';
+  if (pct >= .7) return '🔥 Culture de feu !';
+  if (pct >= .5) return '👍 Pas mal du tout !';
+  return '📚 À réviser...';
+}
+function openShare() {
+  const extras = [];
+  if (jetUsed) extras.push('✈️ Jet utilisé (+10 pts)');
+  if (leoUsed) extras.push('🐱 Léo m\'a eu (reset !)');
+  const extrasLine = extras.length ? '\n' + extras.join(' · ') : '';
+  const text = `J'ai eu ${score}/${TOTAL_QUESTIONS} au Quiz Culture Générale ! ${getVerdictText()}${extrasLine}\n\nTente ta chance → [lien]\n#QuizCultureG #TikTok #QuizFR`;
+  document.getElementById('shareBig').textContent = `${score}/${TOTAL_QUESTIONS}`;
+  document.getElementById('shareText').textContent = text;
+  document.getElementById('shareCard').classList.add('open');
+}
+function closeShare() { document.getElementById('shareCard').classList.remove('open'); }
+async function copyScore() {
+  const text = document.getElementById('shareText').textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = '✅ Copié !';
+    setTimeout(() => btn.textContent = '📋 Copier le texte', 2000);
+  } catch { alert('Copie manuelle :\n\n' + text); }
+}
+</script>
+</body>
+</html>
